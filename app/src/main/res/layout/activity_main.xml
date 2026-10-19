@@ -16,7 +16,7 @@
         android:layout_height="match_parent"
         android:clipToPadding="false">
 
-        <TextView
+        <com.lb.asupplayer.subtitle.OutlinedTextView
             android:id="@+id/subtitle_view"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -28,10 +28,6 @@
             android:focusable="false"
             android:gravity="center"
             android:lineSpacingMultiplier="1.2"
-            android:shadowColor="#CC000000"
-            android:shadowDx="1"
-            android:shadowDy="1"
-            android:shadowRadius="3"
             android:textColor="@android:color/white"
             android:textSize="18sp"
             android:visibility="invisible" />

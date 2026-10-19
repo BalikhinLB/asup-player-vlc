@@ -4,14 +4,19 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
+import android.text.Layout
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.style.CharacterStyle
+import android.text.style.MetricAffectingSpan
 import android.util.AttributeSet
 import android.widget.TextView
 
 /**
- * TextView that draws a crisp outline around glyphs: a stroke pass first, then the normal fill on top.
- * The color filter forces the outline color even over spans like `<font color>`.
+ * TextView that draws a crisp outline around glyphs. The outline is a separate [StaticLayout]
+ * with its own stroke paint, drawn under the regular text; the TextView's own paint is untouched.
  */
 class OutlinedTextView @JvmOverloads constructor(
     context: Context,
@@ -20,44 +25,76 @@ class OutlinedTextView @JvmOverloads constructor(
 ) : TextView(context, attrs, defStyleAttr) {
 
     /** Visible outline thickness outside the glyph, in pixels. */
-    var outlineWidth: Float = 2f * resources.displayMetrics.density
+    var outlineWidth: Float = 1.5f * resources.displayMetrics.density
         set(value) {
             field = value
+            outlineLayout = null
             invalidate()
         }
 
     var outlineColor: Int = Color.BLACK
         set(value) {
             field = value
-            outlineFilter = PorterDuffColorFilter(value, PorterDuff.Mode.SRC_IN)
+            outlineLayout = null
             invalidate()
         }
 
-    private var outlineFilter = PorterDuffColorFilter(outlineColor, PorterDuff.Mode.SRC_IN)
+    private val outlinePaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    private var outlineLayout: StaticLayout? = null
+    private var outlineSource: Layout? = null
+    private var outlineText: CharSequence? = null
+    private var outlineTextSize = 0f
 
     override fun onDraw(canvas: Canvas) {
-        if (outlineWidth <= 0f) {
-            super.onDraw(canvas)
-            return
+        val layout = layout
+        if (outlineWidth > 0f && layout != null && !text.isNullOrEmpty()) {
+            canvas.save()
+            canvas.translate(totalPaddingLeft.toFloat(), totalPaddingTop.toFloat())
+            obtainOutlineLayout(layout).draw(canvas)
+            canvas.restore()
         }
+        super.onDraw(canvas)
+    }
 
-        val paint = paint
-        val oldStyle = paint.style
-        val oldStrokeWidth = paint.strokeWidth
-        val oldStrokeJoin = paint.strokeJoin
-        val oldColorFilter = paint.colorFilter
+    private fun obtainOutlineLayout(source: Layout): StaticLayout {
+        // BoringLayout instances can be reused for new text, so key on the text too.
+        outlineLayout?.takeIf {
+            outlineSource === source && outlineText === source.text &&
+                outlineTextSize == paint.textSize && it.width == source.width
+        }?.let { return it }
 
+        outlinePaint.set(paint)
+        outlinePaint.style = Paint.Style.STROKE
         // The stroke is centered on the glyph contour, so double it to get outlineWidth outside.
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = outlineWidth * 2f
-        paint.strokeJoin = Paint.Join.ROUND
-        paint.colorFilter = outlineFilter
-        super.onDraw(canvas)
+        outlinePaint.strokeWidth = outlineWidth * 2f
+        outlinePaint.strokeJoin = Paint.Join.ROUND
+        outlinePaint.color = outlineColor
+        outlinePaint.clearShadowLayer()
 
-        paint.style = oldStyle
-        paint.strokeWidth = oldStrokeWidth
-        paint.strokeJoin = oldStrokeJoin
-        paint.colorFilter = oldColorFilter
-        super.onDraw(canvas)
+        val text = source.text
+        return StaticLayout.Builder.obtain(stripColorSpans(text), 0, text.length, outlinePaint, source.width)
+            .setAlignment(source.alignment)
+            .setLineSpacing(lineSpacingExtra, lineSpacingMultiplier)
+            .setIncludePad(includeFontPadding)
+            .setBreakStrategy(breakStrategy)
+            .setHyphenationFrequency(hyphenationFrequency)
+            .setTextDirection(textDirectionHeuristic)
+            .build()
+            .also {
+                outlineLayout = it
+                outlineSource = source
+                outlineText = text
+                outlineTextSize = paint.textSize
+            }
+    }
+
+    /** Keeps spans that change glyph shapes (bold, italic) and drops ones that recolor text. */
+    private fun stripColorSpans(text: CharSequence): CharSequence {
+        if (text !is Spanned) return text
+        val copy = SpannableString(text)
+        copy.getSpans(0, copy.length, CharacterStyle::class.java)
+            .filter { it !is MetricAffectingSpan }
+            .forEach { copy.removeSpan(it) }
+        return copy
     }
 }

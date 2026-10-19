@@ -292,7 +292,7 @@ class MainActivity : ComponentActivity() {
                     // When paused and tap is on visible subtitle — let the subtitle handler deal with it
                     if (!mpvView.isPlaying &&
                         subtitleView.isVisible &&
-                        subtitleView.containsRaw(e)
+                        isOnSubtitleText(e)
                     ) return true
                     val onButton = playPauseButton.containsRaw(e) || bottomControls.containsRaw(e) || openInPlayerButton.containsRaw(e)
                     if (playerControls.isVisible && !onButton) {
@@ -306,7 +306,7 @@ class MainActivity : ComponentActivity() {
                     if (currentVideoUri == null) return false
                     if (!mpvView.isPlaying &&
                         subtitleView.isVisible &&
-                        subtitleView.containsRaw(e)
+                        isOnSubtitleText(e)
                     ) return true  // subtitle gesture detector handles it
                     if (e.x < controlsContainer.width / 2f) seekToPrevPhrase()
                     else seekToNextPhrase()
@@ -1175,6 +1175,10 @@ class MainActivity : ComponentActivity() {
         subtitleView.setOnTouchListener { _, event ->
             if (mpvView.isPlaying) return@setOnTouchListener false
             if (subtitleView.visibility != View.VISIBLE) return@setOnTouchListener false
+            // The view spans the full width; let taps beside the text reach the video gestures
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && !isOnSubtitleText(event)) {
+                return@setOnTouchListener false
+            }
             gestureDetector.onTouchEvent(event)
             true
         }
@@ -1811,6 +1815,20 @@ class MainActivity : ComponentActivity() {
         } else {
             controller.show(WindowInsetsCompat.Type.systemBars())
         }
+    }
+
+    /** True when the touch lands on the rendered subtitle lines, not just the full-width view. */
+    private fun isOnSubtitleText(e: MotionEvent): Boolean {
+        val layout = subtitleView.layout ?: return false
+        if (subtitleView.text.isNullOrEmpty()) return false
+        val loc = IntArray(2)
+        subtitleView.getLocationOnScreen(loc)
+        val slop = dp(8)
+        val x = e.rawX - loc[0] - subtitleView.totalPaddingLeft + subtitleView.scrollX
+        val y = (e.rawY - loc[1] - subtitleView.totalPaddingTop + subtitleView.scrollY).toInt()
+        if (y < -slop || y > layout.height + slop) return false
+        val line = layout.getLineForVertical(y.coerceIn(0, layout.height))
+        return x >= layout.getLineLeft(line) - slop && x <= layout.getLineRight(line) + slop
     }
 
     private fun View.containsRaw(e: MotionEvent): Boolean {

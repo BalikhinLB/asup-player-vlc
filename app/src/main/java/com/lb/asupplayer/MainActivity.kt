@@ -1234,7 +1234,6 @@ class MainActivity : ComponentActivity() {
     private fun showSubtitleActionMenu(phraseText: String) {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_player_popup)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
 
@@ -1255,9 +1254,17 @@ class MainActivity : ComponentActivity() {
             copySubtitleText(phraseText)
         }
 
+        val scrollView = ScrollView(this).apply {
+            setBackgroundResource(R.drawable.bg_player_popup)
+            isVerticalScrollBarEnabled = true
+            addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val statusBarTop = ViewCompat.getRootWindowInsets(menuOverlay)
+            ?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0
         showMenuOverlay(
-            content,
+            scrollView,
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+            marginTop = statusBarTop,
             marginBottom = controlsContainer.paddingBottom + dp(44),
         )
     }

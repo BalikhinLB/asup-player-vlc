@@ -149,9 +149,11 @@ class MainActivity : ComponentActivity() {
         }
         override fun eventProperty(property: String, value: String) {}
         override fun eventProperty(property: String, value: Double) {
-            if (property == "time-pos" && phraseSeekTargetMs < 0L) {
+            if (property == "time-pos") {
                 val ms = (value * 1000).toLong().coerceAtLeast(0L)
-                runOnUiThread { subtitleRenderer.onTimeChanged(ms) }
+                runOnUiThread {
+                    if (phraseSeekTargetMs < 0L) subtitleRenderer.onTimeChanged(ms)
+                }
             }
         }
         override fun event(eventId: Int) {
@@ -718,7 +720,7 @@ class MainActivity : ComponentActivity() {
         }
         val currentMs = mpvView.timeMs
         val entries = track.entries
-        val idx = entries.lastIdxAtOrBefore(currentMs)
+        val idx = track.lastIndexAtOrBefore(currentMs)
         if (idx < 0) {
             phraseSeekTo(0L)
             return
@@ -739,9 +741,8 @@ class MainActivity : ComponentActivity() {
             phraseSeekTo(if (knownLengthMs > 0L) target.coerceAtMost(knownLengthMs) else target)
             return
         }
-        val currentMs = mpvView.timeMs
-        val idx = track.entries.firstIdxAfter(currentMs)
-        if (idx >= 0) phraseSeekTo(track.entries[idx].startMs)
+        val visibleStartMs = if (mpvView.isPlaying) null else subtitleRenderer.visibleStartMs
+        track.nextPhraseStart(mpvView.timeMs, visibleStartMs)?.let(::phraseSeekTo)
     }
 
     private fun playRecentFile(recent: RecentFile) {
@@ -1843,26 +1844,6 @@ class MainActivity : ComponentActivity() {
         getLocationOnScreen(loc)
         return e.rawX >= loc[0] && e.rawX <= loc[0] + width &&
                e.rawY >= loc[1] && e.rawY <= loc[1] + height
-    }
-
-    /** Last index where startMs <= ms, or -1. */
-    private fun List<com.lb.asupplayer.subtitle.SubtitleEntry>.lastIdxAtOrBefore(ms: Long): Int {
-        var lo = 0; var hi = size - 1; var found = -1
-        while (lo <= hi) {
-            val mid = (lo + hi) ushr 1
-            if (this[mid].startMs <= ms) { found = mid; lo = mid + 1 } else hi = mid - 1
-        }
-        return found
-    }
-
-    /** First index where startMs > ms, or -1. */
-    private fun List<com.lb.asupplayer.subtitle.SubtitleEntry>.firstIdxAfter(ms: Long): Int {
-        var lo = 0; var hi = size - 1; var found = -1
-        while (lo <= hi) {
-            val mid = (lo + hi) ushr 1
-            if (this[mid].startMs > ms) { found = mid; hi = mid - 1 } else lo = mid + 1
-        }
-        return found
     }
 
     private fun dp(value: Int): Int =

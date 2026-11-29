@@ -6,7 +6,17 @@ data class SubtitleTrack(
     val entries: List<SubtitleEntry>,
 ) {
     fun getActiveEntry(timeMs: Long): SubtitleEntry? {
-        if (entries.isEmpty()) return null
+        val candidate = entries.getOrNull(lastIndexAtOrBefore(timeMs)) ?: return null
+        return candidate.takeIf { timeMs < it.endMs }
+    }
+
+    fun nextPhraseStart(timeMs: Long, visibleStartMs: Long?): Long? {
+        // MPV can report a position one millisecond before the already visible cue.
+        val referenceMs = visibleStartMs?.takeIf { it - timeMs == 1L } ?: timeMs
+        return entries.getOrNull(lastIndexAtOrBefore(referenceMs) + 1)?.startMs
+    }
+
+    fun lastIndexAtOrBefore(timeMs: Long): Int {
         var lo = 0
         var hi = entries.size - 1
         var found = -1
@@ -19,8 +29,6 @@ data class SubtitleTrack(
                 hi = mid - 1
             }
         }
-        if (found < 0) return null
-        val candidate = entries[found]
-        return if (timeMs < candidate.endMs) candidate else null
+        return found
     }
 }

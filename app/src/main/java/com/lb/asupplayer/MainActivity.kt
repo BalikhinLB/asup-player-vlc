@@ -428,9 +428,9 @@ class MainActivity : ComponentActivity() {
                 applySubtitleTextSize()
                 applySubtitlePosition()
             }
-            bc("before playVideo")
-            playVideo(uri, restorePositionMs, cached)
-            bc("after playVideo")
+            bc("before scheduling restored video")
+            mpvView.runWhenVideoOutputReady { playVideo(uri, restorePositionMs, cached) }
+            bc("after scheduling restored video")
         }
 
         loadSubtitleTapAction()
@@ -465,7 +465,7 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         currentVideoUri?.let { outState.putParcelable(KEY_VIDEO_URI, it) }
         externalSubtitleUri?.let { outState.putParcelable(KEY_SUBTITLE_URI, it) }
-        outState.putLong(KEY_POSITION_MS, mpvView.timeMs)
+        outState.putLong(KEY_POSITION_MS, playbackPositionForRestoreMs)
     }
 
     override fun onStop() {
@@ -864,11 +864,14 @@ class MainActivity : ComponentActivity() {
         parent.addView(row, popupRowParams())
     }
 
+    private val playbackPositionForRestoreMs: Long
+        get() = restorePositionMs.takeIf { it > 0L } ?: mpvView.timeMs
+
     private fun saveCurrentSettings() {
         currentVideoUri?.let { uri ->
             recentFilesStore.updatePlaybackState(
                 uri = uri,
-                positionMs = mpvView.timeMs,
+                positionMs = playbackPositionForRestoreMs,
                 activeSubtitleTrackId = activeSubtitleTrack?.id ?: -1,
                 audioTrackId = mpvView.audioTrack,
                 subtitleSizePercent = subtitleSizePercent,

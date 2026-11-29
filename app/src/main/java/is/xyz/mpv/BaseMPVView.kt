@@ -14,6 +14,7 @@ abstract class BaseMPVView(context: Context, attrs: AttributeSet) : SurfaceView(
     private var surfaceHeight = 0
     private var videoOutputSuspended = false
     private var videoOutputNeedsReset = false
+    private var pendingVideoOutputAction: (() -> Unit)? = null
 
     /**
      * Initialize libmpv.
@@ -36,7 +37,7 @@ abstract class BaseMPVView(context: Context, attrs: AttributeSet) : SurfaceView(
         postInitOptions()
         // could mess up VO init before surfaceCreated() is called
         MPVLib.setOptionString("force-window", "no")
-        // need to idle at least once for playFile() logic to work
+        // Keep MPV idle until a file is ready to load.
         MPVLib.setOptionString("idle", "once")
 
         holder.addCallback(this)
@@ -51,6 +52,7 @@ abstract class BaseMPVView(context: Context, attrs: AttributeSet) : SurfaceView(
     fun destroy() {
         // Disable surface callbacks to avoid using uninitialized mpv state
         holder.removeCallback(this)
+        pendingVideoOutputAction = null
 
         MPVLib.destroy()
     }
@@ -60,13 +62,9 @@ abstract class BaseMPVView(context: Context, attrs: AttributeSet) : SurfaceView(
 
     protected abstract fun observeProperties()
 
-    private var filePath: String? = null
-
-    /**
-     * Set the first file to be played once the player is ready.
-     */
-    fun playFile(filePath: String) {
-        this.filePath = filePath
+    fun runWhenVideoOutputReady(action: () -> Unit) {
+        pendingVideoOutputAction = action
+        restoreVideoOutput()
     }
 
     private var voInUse: String = "gpu"
@@ -111,6 +109,10 @@ abstract class BaseMPVView(context: Context, attrs: AttributeSet) : SurfaceView(
         MPVLib.setOptionString("force-window", "yes")
         MPVLib.setPropertyString("android-surface-size", "${surfaceWidth}x$surfaceHeight")
         MPVLib.setPropertyString("vo", voInUse)
+
+        val action = pendingVideoOutputAction
+        pendingVideoOutputAction = null
+        action?.invoke()
     }
 
     // Surface callbacks
@@ -138,11 +140,6 @@ abstract class BaseMPVView(context: Context, attrs: AttributeSet) : SurfaceView(
         surfaceAttached = true
         // This forces mpv to render subs/osd/whatever into our surface even if it would ordinarily not
         restoreVideoOutput()
-
-        if (filePath != null) {
-            MPVLib.command(arrayOf("loadfile", filePath as String))
-            filePath = null
-        }
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
